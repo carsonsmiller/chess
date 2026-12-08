@@ -66,5 +66,76 @@ public class GameService {
         throws DataAccessException, ServiceException, InvalidMoveException {
         AuthData auth = users.requireAuth(authToken);
         GameData game = games.getGame(gameID);
+
+        if (game == null) {
+            throw new ServiceException(
+                    400, "Error: game does not exist");
+        }
+
+        ChessGame chessGame = game.game();
+
+        if (chessGame.isGameOver()) {
+            throw new ServiceException(400, "Error: Game is already over");
+        }
+
+        ChessGame.TeamColor turn = chessGame.getTeamTurn();
+        String currentPlayer = turn == ChessGame.TeamColor.WHITE ?
+                ? game.whiteUsername()
+                : game.blackUsername();
+        if (!auth.username().equals(currentPlayer)) {
+            throw new ServiceException(403, "Error: It is not your turn");
+        }
+
+        if (move == null) {
+            throw new ServiceException(400, "Error: Move is required");
+        }
+
+        chessGame.makeMove(move);
+
+        GameData updated = new GameData(
+                game.gameID(),
+                game.whiteUsername(),
+                game.blackUsername(),
+                game.gameName(),
+                chessGame
+        );
+
+        games.updateGame(updated);
+
+        return updated;
+    }
+
+    public synchronized GameData resignGame(String authToken, int gameID)
+        throws DataAccessException, ServiceException {
+        AuthData auth = users.requireAuth(authToken);
+        GameData game = games.getGame(gameID);
+
+        if (game == null) {
+            throw new ServiceException(400, "Error: Game does not exist");
+        }
+
+        boolean isPlayer = auth.username().equals(game.whiteUsername())
+                || auth.username().equals(game.blackUsername());
+
+        if (!isPlayer) {
+            throw new ServiceException(403, "You aren't even playing");
+        }
+
+        ChessGame chessGame = game.game();
+
+        if (chessGame.isGameOver()) {
+            throw new ServiceException(400, "Error: Game is already over");
+        }
+
+        chessGame.resign();
+        GameData updated = new GameData(
+                game.gameID(),
+                game.whiteUsername(),
+                game.blackUsername(),
+                game.gameName(),
+                chessGame
+        );
+        games.updateGame(updated);
+        return updated;
     }
 }
