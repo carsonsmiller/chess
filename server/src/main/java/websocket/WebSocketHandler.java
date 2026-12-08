@@ -184,5 +184,47 @@ public class WebsocketHandler {
         }
     }
 
+    private void leave(WsContext ctx, AuthData auth, GameData game)
+        throws DataAccessException {
+        ConnectionManager.Connection connection = requireConnection(ctx, auth, game);
+        String white = game.whiteUsername();
+        String black = game.blackUsername();
 
+        if (connection.color().equals("WHITE")) {
+            white = null;
+        } else if (connection.color().equals("BLACK")) {
+            black = null;
+        }
+
+        if (!connection.color().equals("OBSERVER")) {
+            games.updateGame(new GameData(game.gameID(),
+                    white,
+                    black,
+                    game.gameName(),
+                    game.game()));
+        }
+        connections.remove(ctx);
+        connections.broadcastExcept(game.gameID(), new NotificationMessage(auth.username() + " left the game"), ctx);
+    }
+
+    private void resign(WsContext ctx, AuthData auth, GameData game) throws DataAccessException {
+        ConnectionManager.Connection connection = requireConnection(ctx, auth, game);
+        if (connection.color().equals("OBSERVER")) {
+            throw new IllegalArgumentException("You aren't even playing...");
+        }
+
+        //Game completion to be added here later on
+
+        connections.broadcast(game.gameID(), new NotificationMessage(auth.username() + " resigned"));
+    }
+
+    private ConnectionManager.Connection requireConnection(WsContext ctx, AuthData auth, GameData game) {
+        ConnectionManager.Connection connection = connections.get(ctx);
+        if (connection == null || connection.gameID() != game.gameID() ||
+        !Objects.equals(connection.username(), auth.username())) {
+            throw new IllegalArgumentException("You are not connected to this game");
+        }
+
+        return connection;
+    }
 }
