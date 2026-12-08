@@ -6,7 +6,7 @@ import com.google.gson.Gson;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-
+import org.eclipse.jetty.websocket.api.Session;
 
 public class ConnectionManager {
     public record Connection(
@@ -17,7 +17,7 @@ public class ConnectionManager {
 
     }
 
-    private final Map<WsContext, Connection> connections =
+    private final Map<Session, Connection> connections =
             new ConcurrentHashMap<>();
 
     private final Gson gson = new Gson();
@@ -27,16 +27,16 @@ public class ConnectionManager {
             String username,
             int gameID,
             String color) {
-        connections.put(context,
+        connections.put(context.session,
                 new Connection(context, username, gameID, color));
     }
 
     public Connection get(WsContext context) {
-        return connections.get(context);
+        return connections.get(context.session);
     }
 
     public void remove(WsContext context) {
-        connections.remove(context);
+        connections.remove(context.session);
     }
 
     public void send(
@@ -66,11 +66,12 @@ public class ConnectionManager {
             WsContext excluded) {
         for (Connection connection :
                 new ArrayList<>(connections.values())) {
+
             if (connection.gameID() != gameID) {
                 continue;
             }
 
-            if (connection.context() == excluded) {
+            if (excluded != null && connection.context().session == excluded.session) {
                 continue;
             }
 

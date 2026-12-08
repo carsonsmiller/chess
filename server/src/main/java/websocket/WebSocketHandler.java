@@ -10,13 +10,13 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import dataaccess.DataAccessException;
-import dataaccess.GameDAO;
 
 import io.javalin.websocket.WsConfig;
 import io.javalin.websocket.WsContext;
 
 import model.AuthData;
 import model.GameData;
+import service.GameService;
 
 import service.ServiceException;
 import service.UserService;
@@ -27,22 +27,19 @@ import websocket.messages.LoadGameMessage;
 import websocket.messages.NotificationMessage;
 
 import java.util.Objects;
-import java.util.function.Consumer;
 
 public class WebSocketHandler {
     private final Gson gson = new Gson();
     private final ConnectionManager connections =
             new ConnectionManager();
 
-    private final GameDAO games;
-    private final UserService users;
+   private final GameService gameService;
+   private final UserService users;
 
-    public WebSocketHandler(
-            GameDAO games,
-            UserService users) {
-        this.games = games;
-        this.users = users;
-    }
+   public WebSocketHandler(GameService gameService, UserService users) {
+       this.gameService = gameService;
+       this.users = users;
+   }
 
     public void configure(WsConfig ws) {
         ws.onMessage(ctx -> handleMessage(ctx, ctx.message()));
@@ -64,7 +61,7 @@ public class WebSocketHandler {
             }
 
             AuthData auth = users.requireAuth(command.getAuthToken());
-            GameData game = games.getGame(command.getGameID());
+            GameData game = gameService.getGame(command.getAuthToken(), command.getGameID());
 
             if (game == null) {
                 throw new IllegalArgumentException("Game does not exist");
@@ -110,7 +107,7 @@ public class WebSocketHandler {
     }
 
     private void makeMove(WsContext ctx, AuthData auth, GameData game, JsonObject data)
-        throws DataAccessException, InvalidMoveException {
+        throws DataAccessException, InvalidMoveException, ServiceException {
         ConnectionManager.Connection connection = requireConnection(ctx, auth, game);
 
         if (connection.color().equals("OBSERVER")) {
@@ -119,7 +116,7 @@ public class WebSocketHandler {
 
         ChessGame chessGame = game.game();
 
-        if (chessGame.isInCheckmate(chessGame.getTeamTurn()) || chessGame.isInStalemate(chessGame.getTeamTurn())) {
+        if (chessGame.isGameOver()) {
             throw new IllegalArgumentException("Game has already finished");
         }
 
@@ -145,9 +142,8 @@ public class WebSocketHandler {
             throw new IllegalArgumentException("No piece at starting position");
         }
 
-        chessGame.makeMove(move);
-        games.updateGame(new GameData(game.gameID(), game.whiteUsername(), game.blackUsername(), game.gameName(), chessGame));
-        connections.broadcast(game.gameID(), new LoadGameMessage(chessGame));
+        GameData updated = gameService.makeMove(auth.authToken(), game.gameID(), move);
+        connections.broadcast(game.gameID(), new LoadGameMessage(updated.game()));
 
         String description = auth.username() +
                 " moved " +
@@ -158,7 +154,7 @@ public class WebSocketHandler {
                 positionName(move.getEndPosition());
 
         connections.broadcastExcept(game.gameID(), new NotificationMessage(description), ctx);
-        announceGameStatus(game, chessGame);
+        announceGameStatus(updated, updated.game());
     }
 
     private void announceGameStatus(GameData game, ChessGame chessGame) {
@@ -185,34 +181,22 @@ public class WebSocketHandler {
     }
 
     private void leave(WsContext ctx, AuthData auth, GameData game)
-        throws DataAccessException {
+        throws DataAccessException, ServiceException {
         ConnectionManager.Connection connection = requireConnection(ctx, auth, game);
-        String white = game.whiteUsername();
-        String black = game.blackUsername();
-
-        if (connection.color().equals("WHITE")) {
-            white = null;
-        } else if (connection.color().equals("BLACK")) {
-            black = null;
-        }
-
         if (!connection.color().equals("OBSERVER")) {
-            games.updateGame(new GameData(game.gameID(),
-                    white,
-                    black,
-                    game.gameName(),
-                    game.game()));
+            gameService.leaveGame(auth.authToken(), game.gameID());
         }
         connections.remove(ctx);
         connections.broadcastExcept(game.gameID(), new NotificationMessage(auth.username() + " left the game"), ctx);
     }
 
-    private void resign(WsContext ctx, AuthData auth, GameData game) throws DataAccessException {
+    private void resign(WsContext ctx, AuthData auth, GameData game)
+            throws DataAccessException, ServiceException {
         ConnectionManager.Connection connection = requireConnection(ctx, auth, game);
         if (connection.color().equals("OBSERVER")) {
             throw new IllegalArgumentException("You aren't even playing...");
         }
-
+        gameService.resignGame(auth.authToken(), game.gameID());
         //Game completion to be added here later on
 
         connections.broadcast(game.gameID(), new NotificationMessage(auth.username() + " resigned"));
@@ -224,7 +208,12 @@ public class WebSocketHandler {
         !Objects.equals(connection.username(), auth.username())) {
             throw new IllegalArgumentException("You are not connected to this game");
         }
-
+        if (!connection.color().equals("OBSERVER")) {
+            String assignedPlayer = connection.color().equals("WHITE") ? game.whiteUsername() : game.blackUsername();
+            if (!auth.username().equals(assignedPlayer)) {
+                throw new IllegalArgumentException("You no longer occupy this player slot");
+            }
+        }
         return connection;
     }
 

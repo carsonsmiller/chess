@@ -138,4 +138,31 @@ public class GameService {
         games.updateGame(updated);
         return updated;
     }
+
+    public synchronized GameData leaveGame(String authToken, int gameID)
+        throws DataAccessException, ServiceException {
+        AuthData auth = users.requireAuth(authToken);
+        GameData game = games.getGame(gameID);
+
+        if (game == null) {
+            throw new ServiceException(400, "Error: Game does not exist");
+        }
+        String white = game.whiteUsername();
+        String black = game.blackUsername();
+        if (auth.username().equals(white)) {
+            white = null;
+        }
+        if (auth.username().equals(black)) {
+            black = null;
+        }
+        GameData updated = new GameData(
+                game.gameID(),
+                white,
+                black,
+                game.gameName(),
+                game.game()
+        );
+        games.updateGame(updated);
+        return updated;
+    }
 }

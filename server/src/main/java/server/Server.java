@@ -45,7 +45,7 @@ public class Server {
             });
         });
 
-        WebSocketHandler webSocketHandler = new WebSocketHandler(gameDAO, userService);
+        WebSocketHandler webSocketHandler = new WebSocketHandler(gameService, userService);
         javalin.ws("/ws", webSocketHandler::configure);
 
         javalin.exception(ServiceException.class, (e, ctx) -> error(ctx, e.statusCode(), e.getMessage()));

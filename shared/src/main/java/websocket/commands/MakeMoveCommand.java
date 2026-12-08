@@ -8,7 +8,7 @@ public class MakeMoveCommand extends UserGameCommand {
     public MakeMoveCommand(
         String authToken,
         Integer gameID,
-        ChessMove move;
+        ChessMove move
     ) {
         super(CommandType.MAKE_MOVE, authToken, gameID);
         this.move = move;
