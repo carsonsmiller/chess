@@ -119,5 +119,62 @@ public class WebSocketCommunicator implements WebSocket.Listener, AutoCloseable 
         return CompletableFuture.completedFuture(null);
     }
 
-    private void handleMessage(String json)
+    private void handleMessage(String json) {
+        JsonObject object = JsonParser.parseString(json).getAsJsonObject();
+        if (!object.has("serverMessageType")) {
+            throw new IllegalArgumentException("Missing message type");
+        }
+
+        ServerMessage.ServerMessageType type = gson.fromJson(
+                object.get("serverMessageType"),
+                ServerMessage.ServerMessageType.class
+        );
+
+        ServerMessage message;
+
+        switch (type) {
+            case LOAD_GAME ->
+                message = gson.fromJson(
+                        json,
+                        LoadGameMessage.class
+                );
+            case ERROR ->
+                message = gson.fromJson(
+                        json,
+                        ErrorMessage.class
+                );
+            case NOTIFICATION ->
+                message = gson.fromJson(
+                        json,
+                        NotificationMessage.class
+                );
+            default ->
+                throw new IllegalArgumentException("Unknown message type");
+        }
+
+        observer.notify(message);
+    }
+
+    @Override
+    public void onError(WebSocket webSocket, Throwable error) {
+        observer.notify(new ErrorMessage("Error: Websocket connection failed"));
+    }
+
+    @Override
+    public CompletionStage<?> onClose(
+            WebSocket webSocket,
+            int statusCode,
+            String reason) {
+        return CompletableFuture.completedFuture(null);
+    }
+
+    @Override
+    public void close() {
+        if (socket != null && !socket.isOutputClosed()) {
+            socket.sendClose(
+                    WebSocket.NORMAL_CLOSURE,
+                    "Leaving game"
+            ).join();
+        }
+    }
 }
