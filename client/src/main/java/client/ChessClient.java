@@ -313,4 +313,138 @@ public class ChessClient implements ServerMessageObserver {
 
         return new ChessPosition(row, column);
     }
+
+    private ChessPiece.PieceType parsePromotion(String text) {
+        return switch (text.trim().toLowerCase(Locale.ROOT)) {
+            case "q", "queen" -> ChessPiece.PieceType.QUEEN;
+            case "r", "rook" -> ChessPiece.PieceType.ROOK;
+            case "b", "bishop" -> ChessPiece.PieceType.BISHOP;
+            case "n", "knight" -> ChessPiece.PieceType.KNIGHT;
+            default -> throw new IllegalArgumentException("Choose queen, rook, bishop, or knight");
+        };
+    }
+
+    private void makeMove() {
+        ChessGame game = activeGame;
+        if (game == null) {
+            System.out.println("Waiting for the game board...");
+            return;
+        }
+        if (game.isGameOver()) {
+            System.out.println("The game has already ended");
+            return;
+        }
+        String startText = prompt("Move from: ");
+        String endText = prompt("Move to: ");
+        if (startText == null || endText == null) {
+            running = false;
+            return;
+        }
+        try {
+            ChessPosition start = parsePosition(startText);
+            ChessPosition end = parsePosition(endText);
+            ChessPiece piece = game.getBoard().getPiece(start);
+            if (piece == null) {
+                System.out.println("There is no piece on that square");
+                return;
+            }
+            ChessPiece.PieceType promotion = null;
+            boolean isPawn = piece.getPieceType() == ChessPiece.PieceType.PAWN;
+            boolean reachesEnd = (piece.getTeamColor() == ChessGame.TeamColor.WHITE &&
+                    end.getRow() == 8 ||
+                    piece.getTeamColor() == ChessGame.TeamColor.BLACK && end.getRow() == 1);
+            if (isPawn && reachesEnd) {
+                String choice = prompt("Promot to Queen, Rook, Bishop or Knight: ");
+                if (choice == null) {
+                    running = false;
+                    return;
+                }
+                promotion = parsePromotion(choice);
+            }
+
+            ChessMove move = new ChessMove(start, end, promotion);
+            communicator.makeMove(move);
+            System.out.println("Move submitted. Waiting for server...");
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            System.out.println("Invalid move: " + ex.getMessage());
+        }
+    }
+
+    private void highlightMoves() {
+        String square = prompt("Highlights moves for square: ");
+        if (square == null) {
+            running = false;
+            return;
+        }
+        try {
+            ChessPosition position = parsePosition(square);
+            synchronized (gameLock) {
+                if (activeGame == null) {
+                    System.out.println("Waiting for the game board...");
+                    return;
+                }
+                Collection<ChessMove> moves = activeGame.validMoves(position);
+                if (moves == null || moves.isEmpty()) {
+                    System.out.println("No legal moves for this square.");
+                    return;
+                }
+                boardPrinter.print(activeGame, perspective, position, moves);
+            }
+        } catch (IllegalArgumentException ex) {
+            System.out.println(ex.getMessage());
+        }
+    }
+
+    private void resignGame() {
+        String confirmation = prompt("Resign this game? (yes/no): ");
+        if (confirmation == null) {
+            running = false;
+            return;
+        }
+        if (!confirmation.trim().equalsIgnoreCase("yes")) {
+            System.out.println("Resignation cancelled");
+            return;
+        }
+        try {
+            communicator.resign();
+            System.out.println("Resignation submitted");
+        } catch (RuntimeException ex) {
+            System.out.println("Could not resign: " + ex.getMessage());
+        }
+    }
+
+    private void leaveGame() {
+        try {
+            communicator.leave();
+        } catch (RuntimeException ex) {
+            System.out.println("Could not notify server: " + ex.getMessage());
+        }
+        inGame = false;
+        System.out.println("Returning to the game menu.");
+    }
+
+    @Override
+    public void notify(ServerMessage message) {
+        if (!inGame) {
+            return;
+        }
+        switch(message.getServerMessageType()) {
+            case LOAD_GAME -> {
+                LoadGameMessage load = (LoadGameMessage) message;
+                synchronized (gameLock) {
+                    System.out.println("\nGame board updated:");
+                    boardPrinter.print(activeGame, perspective);
+                    System.out.println("Turn: " + activeGame.getTeamTurn());
+                }
+            }
+            case NOTIFICATION -> {
+                NotificationMessage notification = (NotificationMessage) message;
+                System.out.println("\n[Game] " + notification.getMessage());
+            }
+            case ERROR -> {
+                ErrorMessage error = (ErrorMessage) message;
+                System.out.println("\n" + error.getErrorMessage());
+            }
+        }
+    }
 }
