@@ -97,5 +97,50 @@ public class WebsocketHandler {
         String color = getColor(auth.username(), game);
         connections.add(ctx, auth.username(), game.gameID(), color);
         connections.send(ctx, new LoadGameMessage(game.game()));
+
+        String description;
+
+        if (color.equals("OBSERVER")) {
+            description = auth.username() + " joined as an observer";
+        } else {
+            description = auth.username() + " joined as " + color;
+        }
+
+        connections.broadcastExcept(game.gameID(), new NotificationMessage(description), ctx);
+    }
+
+    private void makeMove(WsContext ctx, AuthData auth, GameData game, JsonObject data)
+        throws DataAccessException, InvalidMoveException {
+        ConnectionManager.Connection connection = requireConnection(ctx, auth, game);
+
+        if (connection.color().equals("OBSERVER")) {
+            throw new IllegalArgumentException("Observers cannot move pieces");
+        }
+
+        ChessGame chessGame = game.game();
+
+        if (chessGame.isInCheckmate(chessGame.getTeamTurn()) || chessGame.isinStalemate(chessGame.getTeamTurn())) {
+            throw new IllegalArgumentException("Game has already finished");
+        }
+
+        ChessGame.TeamColor turn = chessGame.getTeamTurn();
+
+        if (!connection.color().equals(turn.name())) {
+            throw new IllegalArgumentException("It ain't your turn...");
+        }
+
+        if (!data.has("move") || data.get("move").isJsonNull()) {
+            throw new IllegalArgumentException("Missing chess move");
+        }
+
+        ChessMove move = gson.fromJson(data.get("move"), ChessMove.class);
+
+        if (move == null || move.getStartPosition() == null || move.getEndPosition() == null) {
+            throw new IllegalArgumentException("Invalid chess move");
+        }
+
+        ChessPiece piece = chessGame.getBoard().getPiece(move.getStartPosition());
+
+        if (piece ==)
     }
 }
