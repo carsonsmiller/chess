@@ -79,7 +79,7 @@ public class GameService {
         }
 
         ChessGame.TeamColor turn = chessGame.getTeamTurn();
-        String currentPlayer = turn == ChessGame.TeamColor.WHITE ?
+        String currentPlayer = turn == ChessGame.TeamColor.WHITE
                 ? game.whiteUsername()
                 : game.blackUsername();
         if (!auth.username().equals(currentPlayer)) {

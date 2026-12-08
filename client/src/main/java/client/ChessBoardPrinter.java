@@ -65,7 +65,7 @@ public class ChessBoardPrinter {
                 : "      a  b  c  d  e  f  g  h");
     }
 
-    private pieceSymbol(ChessPiece piece) {
+    private String pieceSymbol(ChessPiece piece) {
         if (piece == null) {
             return "   ";
         }

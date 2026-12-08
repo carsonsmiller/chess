@@ -27,6 +27,7 @@ public class ChessClient implements ServerMessageObserver {
     private WebSocketCommunicator communicator;
     private ChessGame.TeamColor perspective = ChessGame.TeamColor.WHITE;
     private final Object gameLock = new Object();
+    private volatile boolean inGame = false;
 
 
     public ChessClient(ServerFacade server, Scanner input) {
@@ -268,8 +269,8 @@ public class ChessClient implements ServerMessageObserver {
                 case "redraw", "board" -> redrawBoard();
                 case "move", "make move" -> makeMove();
                 case "highlight", "legal" -> highlightMoves();
-                case "resign" -> resignGame;
-                case "leave" -> leaveGame;
+                case "resign" -> resignGame();
+                case "leave" -> leaveGame();
                 case "" -> {}
                 default -> System.out.println("Unknown command. Type help.");
             }
@@ -290,7 +291,7 @@ public class ChessClient implements ServerMessageObserver {
 
     private void redrawBoard() {
         synchronized (gameLock) {
-            if (activeGame = null) {
+            if (activeGame == null) {
                 System.out.println("Waiting for the game board...");
                 return;
             }
@@ -304,7 +305,7 @@ public class ChessClient implements ServerMessageObserver {
             throw new IllegalArgumentException("Position is required");
         }
         String value = text.trim().toLowerCase(Locale.ROOT);
-        if (!value.matches("[a-h][1=8]")) {
+        if (!value.matches("[a-h][1-8]")) {
             throw new IllegalArgumentException("Use a square such as e2 or g7");
         }
 
@@ -430,12 +431,13 @@ public class ChessClient implements ServerMessageObserver {
         }
         switch(message.getServerMessageType()) {
             case LOAD_GAME -> {
-                LoadGameMessage load = (LoadGameMessage) message;
-                synchronized (gameLock) {
-                    System.out.println("\nGame board updated:");
-                    boardPrinter.print(activeGame, perspective);
-                    System.out.println("Turn: " + activeGame.getTeamTurn());
-                }
+               LoadGameMessage load = (LoadGameMessage) message;
+               synchronized (gameLock) {
+                   activeGame = load.getGame();
+                   System.out.println("\nGame board updated");
+                   boardPrinter.print(activeGame, perspective);
+                   System.out.println("Turn: " + activeGame.getTeamTurn());
+               }
             }
             case NOTIFICATION -> {
                 NotificationMessage notification = (NotificationMessage) message;
