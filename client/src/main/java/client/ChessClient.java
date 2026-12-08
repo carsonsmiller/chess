@@ -6,14 +6,28 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Scanner;
+import chess.ChessMove;
+import chess.ChessPiece;
+import chess.ChessPosition;
 
-public class ChessClient {
+import websocket.messages.ServerMessage;
+import websocket.messages.LoadGameMessage;
+import websocket.messages.ErrorMessage;
+import websocket.messages.NotificationMessage;
+import java.util.Collection;
+
+public class ChessClient implements ServerMessageObserver {
     private final ServerFacade server;
     private final Scanner input;
     private final ChessBoardPrinter boardPrinter;
     private AuthData currentUser;
     private List<ServerFacade.GameInfo> displayedGames = new ArrayList<>();
     private boolean running = true;
+    private volatile ChessGame activeGame;
+    private WebSocketCommunicator communicator;
+    private ChessGame.TeamColor perspective = ChessGame.TeamColor.WHITE;
+    private final Object gameLock = new Object();
+
 
     public ChessClient(ServerFacade server, Scanner input) {
         this.server = server;
@@ -131,19 +145,25 @@ public class ChessClient {
 
     private void playGame() {
         ServerFacade.GameInfo game = chooseGame();
-        if (game == null) { return; }
-        String colorInput = prompt("Play as White or Black? ");
-        if (colorInput == null) {running = false; return; }
+        if (game == null) {
+            return;
+        }
+
+        String colorInput = prompt("Play as White or Black?");
+
+        if (colorInput == null) {
+            running = false;
+            return;
+        }
         String color = colorInput.trim().toUpperCase(Locale.ROOT);
         if (!color.equals("WHITE") && !color.equals("BLACK")) {
-            System.out.println("You have to pick either black or white, red is for checkers");
+            System.out.println("Choose WHITE or BLACK.");
             return;
         }
         try {
             server.joinGame(currentUser.authToken(), color, game.gameID());
-            System.out.println("You joined '" + game.gameName() + "' as " + color + ".");
-            boardPrinter.print(new ChessGame(), ChessGame.TeamColor.valueOf(color));
-            System.out.println("Gameplay awaiting implementation");
+            perspective = ChessGame.TeamColor.valueOf(color);
+            startGameplay(game);
         } catch (ServerFacadeException | IllegalArgumentException ex) {
             System.out.println(ex.getMessage());
         }
@@ -151,11 +171,13 @@ public class ChessClient {
 
     private void observeGame() {
         ServerFacade.GameInfo game = chooseGame();
-        if (game == null) { return; }
-        System.out.println("Observing '" + game.gameName() + "'.");
-        boardPrinter.print(new ChessGame(), ChessGame.TeamColor.WHITE);
-        System.out.println("Full observer function awaiting implementation");
+        if (game == null) {
+            return;
+        }
+        perspective = ChessGame.TeamColor.WHITE;
+        startGameplay(game);
     }
+
     private String prompt(String message) {
         System.out.print(message);
         return readLine();
@@ -202,5 +224,93 @@ public class ChessClient {
             System.out.println("Please enter a whole number from the list");
             return null;
         }
+    }
+
+    private void startGameplay(ServerFacade.GameInfo game) {
+        activeGame = null;
+        inGame = true;
+
+        try {
+            communicator = new WebSocketCommunicator(
+                    server.getServerUrl(),
+                    currentUser.authToken(),
+                    game.gameID(),
+                    this
+            );
+            System.out.println("Connected to '" + game.gameName() + "'.");
+            gameplayLoop();
+        } catch (RuntimeException ex) {
+            System.out.println("Could not connect to game: " + ex.getMessage());
+        } finally {
+            inGame = false;
+            if (communicator != null) {
+                try {
+                    communicator.close();
+                } catch (RuntimeException ignored) {
+                }
+                communicator = null;
+            }
+            activeGame = null;
+        }
+    }
+
+    private void gameplayLoop() {
+        printGameplayHelp();
+        while (running && inGame) {
+            System.out.print("[game] >>> ");
+            String command = readLine();
+            if (command == null) {
+                running = false;
+                return;
+            }
+            switch (command.trim().toLowerCase(Locale.ROOT)) {
+                case "help" -> printGameplayHelp();
+                case "redraw", "board" -> redrawBoard();
+                case "move", "make move" -> makeMove();
+                case "highlight", "legal" -> highlightMoves();
+                case "resign" -> resignGame;
+                case "leave" -> leaveGame;
+                case "" -> {}
+                default -> System.out.println("Unknown command. Type help.");
+            }
+        }
+    }
+
+    private void printGameplayHelp() {
+        System.out.println("""
+                Gameplay commands:
+                help        Show available commands
+                redraw      Redraw the current board
+                move        Move a chess piece
+                highlight   Highlight legal moves
+                resign      Forfeit the game
+                leave       Return to the game menu
+                """);
+    }
+
+    private void redrawBoard() {
+        synchronized (gameLock) {
+            if (activeGame = null) {
+                System.out.println("Waiting for the game board...");
+                return;
+            }
+            boardPrinter.print(activeGame,perspective);
+            System.out.println("Turn: " + activeGame.getTeamTurn());
+        }
+    }
+
+    private ChessPosition parsePosition(String text) {
+        if (text == null) {
+            throw new IllegalArgumentException("Position is required");
+        }
+        String value = text.trim().toLowerCase(Locale.ROOT);
+        if (!value.matches("[a-h][1=8]")) {
+            throw new IllegalArgumentException("Use a square such as e2 or g7");
+        }
+
+        int column = value.charAt(0) - 'a' + 1;
+        int row = value.charAt(1) - '0';
+
+        return new ChessPosition(row, column);
     }
 }

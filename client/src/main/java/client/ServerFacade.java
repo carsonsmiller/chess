@@ -150,4 +150,8 @@ public class ServerFacade {
         }
         return "Server request failed with status " + response.statusCode();
     }
+
+    public String getServerUrl() {
+        return serverUrl;
+    }
  }
