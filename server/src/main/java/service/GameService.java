@@ -3,6 +3,9 @@ package service;
 import dataaccess.*;
 import model.*;
 import java.util.List;
+import chess.ChessGame;
+import chess.ChessMove;
+import chess.InvalidMoveException;
 
 public class GameService {
     private final GameDAO games; private final UserService users;
@@ -47,5 +50,21 @@ public class GameService {
                     game.game()
             ));
         }
+    }
+
+    public GameData getGame(String authToken, int gameID) throws DataAccessException, ServiceException {
+        users.requireAuth(authToken);
+        GameData game = games.getGame(gameID);
+        if (game == null) {
+            throw new ServiceException(400, "Error: Game does not exist");
+        }
+
+        return game;
+    }
+
+    public synchronized GameData makeMove(String authToken, int gameID, ChessMove move)
+        throws DataAccessException, ServiceException, InvalidMoveException {
+        AuthData auth = users.requireAuth(authToken);
+        GameData game = games.getGame(gameID);
     }
 }

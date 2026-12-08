@@ -13,6 +13,7 @@ import dataaccess.sql.SQLAuthDAO;
 import dataaccess.sql.SQLGameDAO;
 import dataaccess.sql.SQLUserDAO;
 import dataaccess.sql.SQLDatabase;
+import websocket.WebSocketHandler;
 
 public class Server {
 
@@ -43,6 +44,10 @@ public class Server {
                 }
             });
         });
+
+        WebSocketHandler webSocketHandler = new WebSocketHandler(gameDAO, userService);
+        javalin.ws("/ws", webSocketHandler::configure);
+
         javalin.exception(ServiceException.class, (e, ctx) -> error(ctx, e.statusCode(), e.getMessage()));
         javalin.exception(Exception.class, (e, ctx) -> {
             if (e instanceof DataAccessException) {

@@ -14,6 +14,7 @@ public class ChessGame {
 
     private ChessBoard board;
     private TeamColor teamTurn;
+    private boolean resigned = false;
 
     public ChessGame() {
         board = new ChessBoard();
@@ -90,6 +91,9 @@ public class ChessGame {
      */
     //helper function for other parts of game
     public void makeMove(ChessMove move) throws InvalidMoveException {
+        if (isGameOver()) {
+            throw new InvalidMoveException();
+        }
         ChessPiece piece = board.getPiece(move.getStartPosition());
 
         if (piece == null) {
@@ -233,6 +237,18 @@ public class ChessGame {
      */
     public ChessBoard getBoard() {
         return board;
+    }
+
+    public boolean isResigned() {
+        return resigned;
+    }
+
+    public void resign() {
+        resigned = true;
+    }
+
+    public boolean isGameOver() {
+        return resigned || isInCheckmate(teamTurn) || isInStalemate(teamTurn);
     }
 
     @Override

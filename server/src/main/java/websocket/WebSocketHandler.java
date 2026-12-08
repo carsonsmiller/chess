@@ -29,7 +29,7 @@ import websocket.messages.NotificationMessage;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-public class WebsocketHandler {
+public class WebSocketHandler {
     private final Gson gson = new Gson();
     private final ConnectionManager connections =
             new ConnectionManager();
@@ -64,7 +64,7 @@ public class WebsocketHandler {
             }
 
             AuthData auth = users.requireAuth(command.getAuthToken());
-            GameData gamme = games.getGame(command.getGameID());
+            GameData game = games.getGame(command.getGameID());
 
             if (game == null) {
                 throw new IllegalArgumentException("Game does not exist");
@@ -119,7 +119,7 @@ public class WebsocketHandler {
 
         ChessGame chessGame = game.game();
 
-        if (chessGame.isInCheckmate(chessGame.getTeamTurn()) || chessGame.isinStalemate(chessGame.getTeamTurn())) {
+        if (chessGame.isInCheckmate(chessGame.getTeamTurn()) || chessGame.isInStalemate(chessGame.getTeamTurn())) {
             throw new IllegalArgumentException("Game has already finished");
         }
 
@@ -226,5 +226,21 @@ public class WebsocketHandler {
         }
 
         return connection;
+    }
+
+    private String getColor(String username, GameData game) {
+        if (username.equals(game.whiteUsername())) {
+            return "WHITE";
+        }
+        if (username.equals(game.blackUsername())) {
+            return "BLACK";
+        }
+
+        return "OBSERVER";
+    }
+
+    private String positionName(chess.ChessPosition position) {
+        char column = (char) ('a' + position.getColumn() - 1);
+        return "" + column + position.getRow();
     }
 }

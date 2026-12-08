@@ -2,7 +2,7 @@ package websocket;
 
 import io.javalin.websocket.WsContext;
 import websocket.messages.ServerMessage;
-imoprt com.google.gson.Gson;
+import com.google.gson.Gson;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
