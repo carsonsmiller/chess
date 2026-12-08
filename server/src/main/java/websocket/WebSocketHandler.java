@@ -53,6 +53,49 @@ public class WebsocketHandler {
     }
 
     private void handleMessage(WsContext ctx, String json) {
+        try {
+            JsonObject data = JsonParser.parseString(json).getAsJsonObject();
 
+            UserGameCommand command = gson.fromJson(data, UserGameCommand.class);
+
+            if (command == null || command.getCommandType() == null ||
+            command.getGameID() == null || command.getGameID() <= 0) {
+                throw new IllegalArgumentException("Invalid command");
+            }
+
+            AuthData auth = users.requireAuth(command.getAuthToken());
+            GameData gamme = games.getGame(command.getGameID());
+
+            if (game == null) {
+                throw new IllegalArgumentException("Game does not exist");
+            }
+
+            switch (command.getCommandType()) {
+                case CONNECT -> connect(ctx, auth, game);
+                case MAKE_MOVE -> makeMove(ctx, auth, game, data);
+                case LEAVE -> leave(ctx, auth, game);
+                case RESIGN -> resign(ctx, auth, game);
+            }
+        } catch (Exception e) {
+            String detail = e.getMessage();
+
+            if (detail == null || detail.isBlank()) {
+                detail = "Invalid gameplay command";
+            }
+
+            connections.send(ctx, new ErrorMessage(detail));
+        }
+    }
+
+    private void connect(WsContext ctx, AuthData auth, GameData game) {
+        ConnectionManager.Connection existing = connections.get(ctx);
+
+        if (existing != null) {
+            throw new IllegalArgumentException("Connection already registered");
+        }
+
+        String color = getColor(auth.username(), game);
+        connections.add(ctx, auth.username(), game.gameID(), color);
+        connections.send(ctx, new LoadGameMessage(game.game()));
     }
 }
