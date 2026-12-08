@@ -141,6 +141,48 @@ public class WebsocketHandler {
 
         ChessPiece piece = chessGame.getBoard().getPiece(move.getStartPosition());
 
-        if (piece ==)
+        if (piece == null) {
+            throw new IllegalArgumentException("No piece at starting position");
+        }
+
+        chessGame.makeMove(move);
+        games.updateGame(new GameData(game.gameID(), game.whiteUsername(), game.blackUsername(), game.gameName(), chessGame));
+        connections.broadcast(game.gameID(), new LoadGameMessage(chessGame));
+
+        String description = auth.username() +
+                " moved " +
+                piece.getPieceType() +
+                " from " +
+                positionName(move.getStartPosition()) +
+                " to " +
+                positionName(move.getEndPosition());
+
+        connections.broadcastExcept(game.gameID(), new NotificationMessage(description), ctx);
+        announceGameStatus(game, chessGame);
     }
+
+    private void announceGameStatus(GameData game, ChessGame chessGame) {
+        ChessGame.TeamColor next = chessGame.getTeamTurn();
+        String username = next == ChessGame.TeamColor.WHITE ? game.whiteUsername()
+                : game.blackUsername();
+        if (username == null) {
+            username = next.name();
+        }
+
+        String message = null;
+
+        if (chessGame.isInCheckmate(next)) {
+            message = username + "is in checkmate! Good game";
+        } else if (chessGame.isInStalemate(next)) {
+            message = "Game ended in a stalemate";
+        } else if (chessGame.isInCheck(next)) {
+            message = username + "is in check";
+        }
+
+        if (message != null) {
+            connections.broadcast(game.gameID(), new NotificationMessage(message));
+        }
+    }
+
+
 }
