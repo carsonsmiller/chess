@@ -85,13 +85,4 @@ public class ConnectionManager {
             send(connection.context(), message);
         }
     }
-
-    public void removeGame(int gameID) {
-        for (Connection connection :
-                new ArrayList<>(connections.values())) {
-            if (connection.gameID() == gameID) {
-                remove(connection.context());
-            }
-        }
-    }
 }
