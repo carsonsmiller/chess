@@ -42,6 +42,11 @@ public class WebSocketHandler {
    }
 
     public void configure(WsConfig ws) {
+
+       ws.onConnect(ctx -> {
+           ctx.session.setIdleTimeout(
+                   java.time.Duration.ofMinutes(30));
+       });
         ws.onMessage(ctx -> handleMessage(ctx, ctx.message()));
 
         ws.onClose(ctx -> connections.remove(ctx));

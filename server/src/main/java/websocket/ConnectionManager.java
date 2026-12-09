@@ -29,6 +29,7 @@ public class ConnectionManager {
             String color) {
         connections.put(context.session,
                 new Connection(context, username, gameID, color));
+        System.out.println("[ServerDebug] Connected: " + username + gameID + connections.size());
     }
 
     public Connection get(WsContext context) {
@@ -36,7 +37,10 @@ public class ConnectionManager {
     }
 
     public void remove(WsContext context) {
-        connections.remove(context.session);
+        Connection removed = connections.remove(context.session);
+        if (removed != null) {
+            System.out.println("[ServerDebug] Disconnected: " + removed.username() + "Remaining: " + connections.size());
+        }
     }
 
     public void send(
@@ -50,6 +54,8 @@ public class ConnectionManager {
         try {
             context.send(gson.toJson(message));
         } catch (Exception e) {
+            System.err.println("[ServerError] Websocket send failed");
+            e.printStackTrace();
             remove(context);
         }
     }
@@ -74,7 +80,8 @@ public class ConnectionManager {
             if (excluded != null && connection.context().session == excluded.session) {
                 continue;
             }
-
+            System.out.println("[ServerDebug] Sending " + message.getServerMessageType() + " to "
+            + connection.username() + " Game: " + connection.gameID());
             send(connection.context(), message);
         }
     }

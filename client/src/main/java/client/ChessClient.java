@@ -150,24 +150,36 @@ public class ChessClient implements ServerMessageObserver {
             return;
         }
 
-        String colorInput = prompt("Play as White or Black?");
+        String username = currentUser.username();
+        String color;
 
-        if (colorInput == null) {
-            running = false;
-            return;
+        if (username.equals(game.whiteUsername())) {
+            color = "WHITE";
+            System.out.println("Reconnecting as White...");
+        } else if  (username.equals(game.blackUsername())) {
+            color = "BLACK";
+            System.out.println("Reconnecting as Black...");
+        } else {
+            String colorInput = prompt("Play as White or Black? ");
+            if (colorInput == null) {
+                running = false;
+                return;
+            }
+
+            color = colorInput.trim().toUpperCase(Locale.ROOT);
+            if (!color.equals("WHITE") && !color.equals("BLACK")) {
+                System.out.println("Choose White or Black.");
+                return;
+            }
+            try {
+                server.joinGame(currentUser.authToken(), color, game.gameID());
+            } catch (ServerFacadeException | IllegalArgumentException ex) {
+                System.out.println(ex.getMessage());
+                return;
+            }
         }
-        String color = colorInput.trim().toUpperCase(Locale.ROOT);
-        if (!color.equals("WHITE") && !color.equals("BLACK")) {
-            System.out.println("Choose WHITE or BLACK.");
-            return;
-        }
-        try {
-            server.joinGame(currentUser.authToken(), color, game.gameID());
-            perspective = ChessGame.TeamColor.valueOf(color);
-            startGameplay(game);
-        } catch (ServerFacadeException | IllegalArgumentException ex) {
-            System.out.println(ex.getMessage());
-        }
+        perspective = ChessGame.TeamColor.valueOf(color);
+        startGameplay(game);
     }
 
     private void observeGame() {
@@ -232,6 +244,7 @@ public class ChessClient implements ServerMessageObserver {
         inGame = true;
 
         try {
+            System.out.println("[Debug] Connecting to game ID: " + game.gameID());
             communicator = new WebSocketCommunicator(
                     server.getServerUrl(),
                     currentUser.authToken(),

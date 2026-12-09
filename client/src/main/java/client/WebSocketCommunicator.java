@@ -26,6 +26,7 @@ public class WebSocketCommunicator implements WebSocket.Listener, AutoCloseable 
     private final int gameID;
 
     private final StringBuilder incoming = new StringBuilder();
+    private final HttpClient httpClient;
 
     private WebSocket socket;
 
@@ -44,10 +45,10 @@ public class WebSocketCommunicator implements WebSocket.Listener, AutoCloseable 
             wsUrl += "/";
         }
         URI uri = URI.create(wsUrl + "ws");
-        HttpClient client = HttpClient.newBuilder()
+        httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
                 .build();
-        socket = client.newWebSocketBuilder()
+        socket = httpClient.newWebSocketBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
                 .buildAsync(uri, this)
                 .join();
@@ -82,6 +83,7 @@ public class WebSocketCommunicator implements WebSocket.Listener, AutoCloseable 
     }
 
     private void send(UserGameCommand command) {
+        System.out.println("[WS State] Input: " + socket.isInputClosed() + " Output: " + socket.isOutputClosed());
         if (socket == null || socket.isInputClosed() || socket.isOutputClosed()) {
             throw new IllegalStateException("Websocket is not connected");
         }
@@ -98,6 +100,7 @@ public class WebSocketCommunicator implements WebSocket.Listener, AutoCloseable 
             WebSocket webSocket,
             CharSequence data,
             boolean last) {
+        System.out.println("\n[Websocket] Message fragment received");
         synchronized (incoming) {
             incoming.append(data);
 
@@ -157,6 +160,8 @@ public class WebSocketCommunicator implements WebSocket.Listener, AutoCloseable 
 
     @Override
     public void onError(WebSocket webSocket, Throwable error) {
+        System.err.println("[WS Error] Game: " + gameID);
+        error.printStackTrace();
         observer.notify(new ErrorMessage("Error: Websocket connection failed"));
     }
 
@@ -165,6 +170,7 @@ public class WebSocketCommunicator implements WebSocket.Listener, AutoCloseable 
             WebSocket webSocket,
             int statusCode,
             String reason) {
+        System.err.println("[WS Closed] Game: " + gameID + statusCode + reason);
         return CompletableFuture.completedFuture(null);
     }
 
